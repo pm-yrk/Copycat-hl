@@ -43,7 +43,17 @@ The public V2 series contains 1,152 observed points beginning 23 August 2026. Th
 - Queried current public R2 performance, dashboard, ranking-audit, status, audit and platform-health snapshots. At 20:33 UTC, dashboard and signal timestamps were current and 50/50 wallet states were live.
 - Confirmed the repository's Pages workflow is a manual recovery workflow and the history archive workflow is separate from live publishing.
 - Ran 34 offline regression tests covering V3 accounting, activation preparation, ranking evidence, history pagination, position history, scan scheduling and Telegram deduplication: all passed.
-- Made no publisher, database, index, ranking, credential, task-scheduler or production deployment changes. No backups were necessary because no production state was modified.
+- Made no publisher, database, index, ranking, credential, task-scheduler or production deployment changes. The Windows handoff made local copies of the index state/history; no live data was altered.
+
+## Windows handoff findings (21:10–21:11 UTC)
+
+The user supplied a read-only handoff ZIP from the Windows machine. Its inventory found seven Copycat scheduled tasks, all disabled, including the snapshot publisher, wallet registry scoring, consistency ranking, expanded discovery, integrity check, watchdog and Telegram alerts. The snapshot-publisher task last ran on 27 October 2026. Its configured settings report `LOCAL_ONLY=false`; this is configuration evidence, not proof that the task is currently running.
+
+The hot SQLite backup passed `PRAGMA integrity_check`. It contains 16,621 V2 performance points, from 23 August through 27 October 2026. Its paired state JSON also ends on 27 October with NAV 72.4053. A second publisher-directory V2 state copy ends in July and differs from that history. Neither backup contains the current December public index state.
+
+At 21:11 UTC, a fresh public R2 request returned a dashboard snapshot generated at 21:11:07 with 50/50 live states and zero stale/missing states. This confirms that a writer outside the disabled Windows tasks (or an unobserved mechanism) was publishing at that moment. The handoff intentionally omitted raw task arguments, and the task launchers use Windows Script Host, so the exact writer remains unidentified. Do not re-enable or stop any task until its entrypoint, responsibilities and relation to the live R2 writer are established.
+
+The handoff confirms the ranking-preparation repository and publisher folders exist on the Windows machine, but it does not include a fresh V4 ranking report or a backup of the wallet-registry database. The V4 preparation scan updates local metric/evidence rows; preserve that database before running it. No ranking scan or production change was made from this handoff.
 
 ## Rollout gates and required access
 
