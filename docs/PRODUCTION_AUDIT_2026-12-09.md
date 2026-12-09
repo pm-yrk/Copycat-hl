@@ -53,6 +53,8 @@ The hot SQLite backup passed `PRAGMA integrity_check`. It contains 16,621 V2 per
 
 At 21:11 UTC, a fresh public R2 request returned a dashboard snapshot generated at 21:11:07 with 50/50 live states and zero stale/missing states. This confirms that a writer outside the disabled Windows tasks (or an unobserved mechanism) was publishing at that moment. The handoff intentionally omitted raw task arguments, and the task launchers use Windows Script Host, so the exact writer remains unidentified. Do not re-enable or stop any task until its entrypoint, responsibilities and relation to the live R2 writer are established.
 
+A separate public performance request at 21:13 UTC still reported V2, with NAV 46.4688 (−53.5312%) from 23 August 2026 and 1,151 published points. This live series does not match the saved Windows V2 state/history, which end on 27 October; the later public observations are not present in the supplied local index archive.
+
 The handoff confirms the ranking-preparation repository and publisher folders exist on the Windows machine, but it does not include a fresh V4 ranking report or a backup of the wallet-registry database. The V4 preparation scan updates local metric/evidence rows; preserve that database before running it. No ranking scan or production change was made from this handoff.
 
 ## Rollout gates and required access
