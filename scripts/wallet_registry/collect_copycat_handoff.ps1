@@ -7,8 +7,14 @@ New-Item -ItemType Directory -Path $backupDir -Force | Out-Null
 $tasks = @()
 
 $taskRows = @()
+$allTasks = @()
 try {
-    $tasks = Get-ScheduledTask -ErrorAction Stop | Where-Object { $_.TaskName -match 'Copycat' -or $_.TaskPath -match 'Copycat' }
+    $allTasks = @(Get-ScheduledTask -ErrorAction Stop)
+    $tasks = @($allTasks | Where-Object {
+        $actionText = (($_.Actions | ForEach-Object { ([string]$_.Execute) + ' ' + ([string]$_.WorkingDirectory) + ' ' + ([string]$_.Arguments) }) -join ' ')
+        $_.TaskName -match '(?i)Copycat' -or $_.TaskPath -match '(?i)Copycat' -or
+            $actionText -match '(?i)Copycat|hyper_wallet_tracker_saas_v1|publish_snapshots'
+    })
     foreach ($task in $tasks) {
         $info = $null
         try { $info = Get-ScheduledTaskInfo -TaskName $task.TaskName -TaskPath $task.TaskPath -ErrorAction Stop } catch {}
@@ -19,7 +25,7 @@ try {
                 working_directory = [string]$action.WorkingDirectory
                 # Do not export arbitrary task arguments; they can contain credentials.
                 arguments = '<omitted for privacy>'
-                referenced_script_paths = @([regex]::Matches(([string]$action.Arguments), '(?i)[A-Z]:\\[^"\r\n]*?\.(?:cmd|bat|py)') | ForEach-Object { $_.Value.Trim('"') })
+                referenced_script_paths = @([regex]::Matches(([string]$action.Arguments), '(?i)[A-Z]:\\[^"\r\n]*?\.(?:cmd|bat|py|ps1|vbs|js)') | ForEach-Object { $_.Value.Trim('"') })
             }
         }
         $taskRows += [ordered]@{
@@ -44,11 +50,11 @@ $knownPublisherRoots = @(
 ) | Select-Object -Unique
 $publisherRoots = @($knownPublisherRoots | Where-Object { Test-Path (Join-Path $_ 'publish_snapshots.py') })
 
-# Add roots discovered from scheduled task arguments, walking upward from referenced .cmd/.py files.
+# Add roots discovered from scheduled task arguments, walking upward from referenced scripts.
 foreach ($task in $tasks) {
     foreach ($action in $task.Actions) {
         $text = ([string]$action.Arguments) + ' ' + ([string]$action.WorkingDirectory)
-        $refs = [regex]::Matches($text, '(?i)[A-Z]:\\[^"\r\n]*?\.(?:cmd|bat|py)')
+        $refs = [regex]::Matches($text, '(?i)[A-Z]:\\[^"\r\n]*?\.(?:cmd|bat|py|ps1|vbs|js)')
         foreach ($ref in $refs) {
             $candidate = $ref.Value.Trim('"')
             if (Test-Path -LiteralPath $candidate) {
@@ -82,9 +88,22 @@ $repoRoots = @($repoCandidates | Where-Object { Test-Path (Join-Path $_ 'scripts
 $processRows = @()
 try {
     $processRows = @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {
-        $_.Name -match 'python|cmd|powershell' -and $_.CommandLine -match '(?i)copycat|publish_snapshots'
+        $_.Name -match 'python|cmd|powershell|wscript|cscript' -and
+            $_.CommandLine -match '(?i)copycat|hyper_wallet_tracker_saas_v1|publish_snapshots' -and
+            $_.CommandLine -notmatch '(?i)collect_copycat_handoff'
     } | ForEach-Object {
-        [ordered]@{ process_id = $_.ProcessId; name = $_.Name; executable = $_.ExecutablePath }
+        $paths = @([regex]::Matches(([string]$_.CommandLine), '(?i)[A-Z]:\\[^"\r\n]*?\.(?:cmd|bat|py|ps1|vbs|js)') | ForEach-Object { $_.Value.Trim('"') })
+        [ordered]@{ process_id = $_.ProcessId; name = $_.Name; executable = $_.ExecutablePath; referenced_script_paths = $paths }
+    })
+} catch {}
+
+$serviceRows = @()
+try {
+    $serviceRows = @(Get-CimInstance Win32_Service -ErrorAction Stop | Where-Object {
+        $_.Name -match '(?i)copycat' -or $_.DisplayName -match '(?i)copycat' -or $_.PathName -match '(?i)copycat|publish_snapshots'
+    } | ForEach-Object {
+        $binary = [regex]::Match(([string]$_.PathName), '(?i)"?([A-Z]:\\[^"\r\n]*?\.exe)').Groups[1].Value
+        [ordered]@{ name = $_.Name; display_name = $_.DisplayName; state = $_.State; start_mode = $_.StartMode; executable = $binary }
     })
 } catch {}
 
@@ -167,6 +186,7 @@ $inventory = [ordered]@{
     repository_roots_found = $repoRoots
     scheduled_tasks = $taskRows
     matching_processes = $processRows
+    matching_services = $serviceRows
     index_backups = $indexFiles
     publisher_setting_names_and_safe_flags = $settings
     note = 'Read-only inventory and local backups only. No task, publisher, ranking, index or cloud setting was changed. Nothing was uploaded.'
