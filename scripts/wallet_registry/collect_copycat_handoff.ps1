@@ -92,8 +92,13 @@ try {
 # so a live publisher's committed WAL data is included without stopping the process.
 $indexCandidates = @(
     'C:\CopycatPersistentState\performance_index_state.json',
-    'C:\CopycatPersistentState\performance_index_history.sqlite'
+    'C:\CopycatPersistentState\performance_index_history.sqlite',
+    'C:\CopycatPersistentState\scanner_state\index_activation.json'
 )
+$persistentSeries = 'C:\CopycatPersistentState\series'
+if (Test-Path $persistentSeries) {
+    $indexCandidates += @(Get-ChildItem -LiteralPath $persistentSeries -Filter 'index.sqlite' -File -Recurse -ErrorAction SilentlyContinue | ForEach-Object FullName)
+}
 foreach ($root in $publisherRoots) {
     $indexCandidates += (Join-Path $root 'scanner_state\performance_index_state.json')
     $indexCandidates += (Join-Path $root 'scanner_state\performance_index_history.sqlite')
@@ -168,7 +173,9 @@ $inventory = [ordered]@{
 }
 $inventory | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $payload 'inventory.json') -Encoding UTF8
 
-$zip = Join-Path (Join-Path $env:USERPROFILE 'Downloads') "Copycat-Audit-Handoff-$stamp.zip"
+$downloads = Join-Path $env:USERPROFILE 'Downloads'
+New-Item -ItemType Directory -Path $downloads -Force | Out-Null
+$zip = Join-Path $downloads "Copycat-Audit-Handoff-$stamp.zip"
 Compress-Archive -Path (Join-Path $payload '*') -DestinationPath $zip -CompressionLevel Optimal -Force
 Remove-Item -LiteralPath $work -Recurse -Force
 Write-Output "Audit bundle created: $zip"
