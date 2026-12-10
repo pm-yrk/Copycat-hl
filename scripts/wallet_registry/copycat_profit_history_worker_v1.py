@@ -13,6 +13,16 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+from copycat_consistency_top50_v2 import (
+    MIN_ACCOUNT_VALUE,
+    MIN_ACTIVE_DAYS,
+    MIN_FILLS,
+    MIN_OBSERVED_WEEKS,
+    MIN_PROFITABLE_WEEK_RATIO,
+    MIN_PROFITABLE_WEEKS,
+    MIN_SPAN_DAYS,
+)
+
 INFO_URL = "https://api.hyperliquid.xyz/info"
 ADDRESS_RE = re.compile(r"^0x[0-9a-f]{40}$")
 ZERO_ADDRESS = "0x" + ("0" * 40)
@@ -247,13 +257,17 @@ def choose_candidate(
     challenger = con.execute(
         """SELECT address FROM wallet_profit_metrics
            WHERE score_ready=1 AND history_complete=1 AND net_pnl>0
-             AND account_value>=5000 AND span_days>=30 AND fill_count>=100
+             AND account_value>=? AND span_days>=? AND fill_count>=?
              AND observed_at_utc<?
              AND address NOT IN (SELECT address FROM wallet_profit_attempts
                  WHERE error<>'' AND attempted_at_utc>?)
-           ORDER BY observed_at_utc ASC, net_pnl DESC, address ASC
+           ORDER BY CASE WHEN active_days>=? AND observed_weeks>=?
+                     AND profitable_weeks>=? AND profitable_week_ratio>=?
+                     THEN 0 ELSE 1 END,
+                    observed_at_utc ASC, net_pnl DESC, address ASC
            LIMIT 1""",
-        (utc_text(normal_cutoff), retry_cutoff),
+        (MIN_ACCOUNT_VALUE, MIN_SPAN_DAYS, MIN_FILLS, utc_text(normal_cutoff), retry_cutoff,
+         MIN_ACTIVE_DAYS, MIN_OBSERVED_WEEKS, MIN_PROFITABLE_WEEKS, MIN_PROFITABLE_WEEK_RATIO),
     ).fetchone()
     con.execute("UPDATE profit_scan_scheduler SET turn=turn+1 WHERE id=1")
     con.commit()
