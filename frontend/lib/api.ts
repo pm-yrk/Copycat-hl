@@ -39,6 +39,7 @@ function copycatSnapshotUrlsForPath(path: string) {
   const configured = (process.env.NEXT_PUBLIC_SNAPSHOT_BASE_URL || 'https://pub-b9e0279f5eb0496b99c7fa37329e6b53.r2.dev').replace(/\/+$/, '')
   const urls: string[] = []
   if (configured) urls.push(`${configured}/${file}`)
+  if (copycatIsCloudflarePagesRuntime()) urls.push(`/copycat-snapshots/${file}`)
   // Always keep the same-origin Cloudflare Pages bundled snapshot as a fallback.
   // This avoids blank/zero dashboards when R2 CORS, R2 upload paths, or env vars are wrong.
   urls.push(`/copycat-data/${file}`)
@@ -50,7 +51,9 @@ function copycatFreshSnapshotUrlsForPath(path: string) {
   const file = copycatSnapshotFileForPath(path)
   if (!file) return [] as string[]
   const configured = (process.env.NEXT_PUBLIC_SNAPSHOT_BASE_URL || 'https://pub-b9e0279f5eb0496b99c7fa37329e6b53.r2.dev').replace(/\/+$/, '')
-  return configured ? [`${configured}/${file}`] : []
+  const urls = configured ? [`${configured}/${file}`] : []
+  if (copycatIsCloudflarePagesRuntime()) urls.push(`/copycat-snapshots/${file}`)
+  return Array.from(new Set(urls))
 }
 
 function copycatPrefersSnapshot(path: string) {
