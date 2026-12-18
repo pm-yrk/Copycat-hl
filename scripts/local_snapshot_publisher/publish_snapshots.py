@@ -27,6 +27,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
+from r2_budget import R2BudgetExceeded, UploadBudget
+
 try:
     import boto3  # type: ignore
 except Exception:  # pragma: no cover
@@ -3374,6 +3376,13 @@ def upload_r2(config: Config, snapshots: Dict[str, Tuple[str, Dict[str, Any]]]) 
         raise RuntimeError("boto3 is not installed. Run install_snapshot_publisher.cmd first.")
     if not (config.r2_access_key_id and config.r2_secret_access_key and config.r2_endpoint_url and config.r2_bucket):
         raise RuntimeError("Missing R2 credentials. Fill scripts/local_snapshot_publisher/publisher.env first.")
+    budget = UploadBudget(publisher_runtime_status_path().with_name("r2-upload-budget.json"))
+    if not budget.start():
+        log("Snapshots saved locally. R2 uploads run at most once every five minutes.")
+        return
+
+    from botocore.config import Config as S3Config
+
     log(f"Uploading snapshots to R2 endpoint: {config.r2_endpoint_url}")
     s3 = boto3.client(
         "s3",
@@ -3381,11 +3390,17 @@ def upload_r2(config: Config, snapshots: Dict[str, Tuple[str, Dict[str, Any]]]) 
         aws_access_key_id=config.r2_access_key_id,
         aws_secret_access_key=config.r2_secret_access_key,
         region_name="auto",
+        config=S3Config(retries={"total_max_attempts": 1}),
     )
+    bodies = {
+        key: (content_type, json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
+        for key, (content_type, payload) in snapshots.items()
+    }
+    budget.verify_storage(s3, config.r2_bucket, {key: len(body) for key, (_, body) in bodies.items()})
     failures: List[str] = []
-    for key, (content_type, payload) in snapshots.items():
-        body = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    for key, (content_type, body) in bodies.items():
         for attempt in range(1, config.r2_upload_retries + 1):
+            budget.reserve()
             try:
                 s3.put_object(
                     Bucket=config.r2_bucket,
@@ -3585,6 +3600,9 @@ def main() -> int:
         except KeyboardInterrupt:
             log("Stopped")
             return 0
+        except R2BudgetExceeded as exc:
+            log(str(exc))
+            write_publisher_runtime_status("upload_paused", cycle_started_ms, str(exc))
         except Exception as exc:
             log(f"ERROR: {exc}")
             traceback.print_exc()
