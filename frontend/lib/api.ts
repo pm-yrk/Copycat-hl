@@ -36,23 +36,16 @@ function copycatSnapshotFileForPath(path: string) {
 function copycatSnapshotUrlsForPath(path: string) {
   const file = copycatSnapshotFileForPath(path)
   if (!file) return [] as string[]
-  const configured = (process.env.NEXT_PUBLIC_SNAPSHOT_BASE_URL || 'https://pub-b9e0279f5eb0496b99c7fa37329e6b53.r2.dev').replace(/\/+$/, '')
-  const urls: string[] = []
-  if (configured) urls.push(`${configured}/${file}`)
-  if (copycatIsCloudflarePagesRuntime()) urls.push(`/copycat-snapshots/${file}`)
-  // Always keep the same-origin Cloudflare Pages bundled snapshot as a fallback.
-  // This avoids blank/zero dashboards when R2 CORS, R2 upload paths, or env vars are wrong.
-  urls.push(`/copycat-data/${file}`)
-  return Array.from(new Set(urls))
+  return Array.from(new Set([...copycatFreshSnapshotUrlsForPath(path), `/copycat-data/${file}`]))
 }
-
 
 function copycatFreshSnapshotUrlsForPath(path: string) {
   const file = copycatSnapshotFileForPath(path)
   if (!file) return [] as string[]
   const configured = (process.env.NEXT_PUBLIC_SNAPSHOT_BASE_URL || 'https://pub-b9e0279f5eb0496b99c7fa37329e6b53.r2.dev').replace(/\/+$/, '')
-  const urls = configured ? [`${configured}/${file}`] : []
+  const urls: string[] = []
   if (copycatIsCloudflarePagesRuntime()) urls.push(`/copycat-snapshots/${file}`)
+  if (configured) urls.push(`${configured}/${file}`)
   return Array.from(new Set(urls))
 }
 
@@ -192,7 +185,7 @@ export async function apiPost(path: string, body: any, options: ApiOptions = {})
  * Fresh public-data fetch used by the redesigned public pages.
  * Unlike apiGet(), this deliberately does not fall back to the bundled
  * /public/copycat-data files because those can be old at deploy time.
- * If R2 and the live API are both unavailable, callers should render an
+ * If the public snapshots and the live API are both unavailable, callers should render an
  * unavailable/stale state rather than presenting an old number as live.
  */
 export async function apiGetFresh(path: string, options: ApiOptions = {}) {
