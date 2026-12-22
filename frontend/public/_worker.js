@@ -15,6 +15,33 @@ const SNAPSHOTS = new Set([
   'api/scanner-status.json',
 ])
 
+// A single KV write can carry the four public files. Read just the small
+// directory and return the requested bytes without parsing index history.
+const CORE = new Set(['dashboard-feed.json', 'dashboard-tick.json', 'performance-index.json', 'api/status.json'])
+
+async function readPublicFile(kv, key) {
+  if (CORE.has(key)) {
+    const pack = await kv.get('core-v1.pack', { type: 'arrayBuffer', cacheTtl: 60 })
+    if (pack) {
+      const prefix = new Uint8Array(pack, 0, Math.min(1024, pack.byteLength))
+      const end = prefix.indexOf(10)
+      if (end < 1) throw new Error('Invalid snapshot directory')
+      const directory = JSON.parse(new TextDecoder().decode(prefix.subarray(0, end)))
+      const entry = directory[key]
+      if (entry) {
+        const [offset, size] = entry
+        if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(size) ||
+            offset < 0 || size < 1 || end + 1 + offset + size > pack.byteLength) {
+          throw new Error('Invalid snapshot range')
+        }
+        return new Uint8Array(pack, end + 1 + offset, size)
+      }
+    }
+  }
+  // Keep existing publishers working during migration and rollback.
+  return kv.get(key, { type: 'stream', cacheTtl: 60 })
+}
+
 function unavailable(message, status) {
   return Response.json({ error: message }, {
     status,
@@ -34,7 +61,7 @@ export default {
 
     try {
       const body = env.COPYCAT_SNAPSHOTS_KV
-        ? await env.COPYCAT_SNAPSHOTS_KV.get(key, { type: 'stream', cacheTtl: 60 })
+        ? await readPublicFile(env.COPYCAT_SNAPSHOTS_KV, key)
         : (await env.COPYCAT_SNAPSHOTS.get(key))?.body
       if (body == null) return unavailable('Snapshot not found', 404)
       return new Response(body, {
@@ -42,6 +69,7 @@ export default {
           'Content-Type': 'application/json; charset=utf-8',
           'Cache-Control': 'no-store',
           'X-Content-Type-Options': 'nosniff',
+          'X-Copycat-Source': body instanceof Uint8Array ? 'core-v1' : 'individual',
         },
       })
     } catch (error) {
