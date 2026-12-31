@@ -14,7 +14,7 @@ import urllib.request
 
 DAY_MS = 86_400_000
 BRANCH = 'position-history'
-FEED = 'https://pub-b9e0279f5eb0496b99c7fa37329e6b53.r2.dev/dashboard-feed.json'
+FEED = 'https://copycat-dd8.pages.dev/copycat-snapshots/dashboard-feed.json'
 
 
 def snapshot_frame(feed, now_ms):
@@ -64,8 +64,18 @@ def collect_once():
     api = 'https://api.github.com/repos/' + repo
     def gh(path, method='GET', payload=None):
         return request_json(api + path, token, method, payload)
-    feed = request_json(FEED + '?archive=' + str(int(time.time() // 60)))
-    frame = snapshot_frame(feed, int(time.time() * 1000))
+    # Read the same public mirror as the dashboard. Allow a publishing cycle
+    # to finish, without relaxing freshness or completeness requirements.
+    for delay in (0, 45, 90):
+        if delay:
+            time.sleep(delay)
+        try:
+            frame = snapshot_frame(request_json(FEED), int(time.time() * 1000))
+            break
+        except (ValueError, urllib.error.URLError, TimeoutError) as exc:
+            if delay == 90:
+                raise
+            print(f'Waiting for a valid dashboard snapshot ({type(exc).__name__})')
     try:
         parent = gh('/git/ref/heads/' + BRANCH)['object']['sha']
     except urllib.error.HTTPError as exc:
