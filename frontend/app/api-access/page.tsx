@@ -79,7 +79,7 @@ function rankSignalsLikeDashboard(rows: any[]) {
   })
 }
 function endpointBase() {
-  return (process.env.NEXT_PUBLIC_SNAPSHOT_BASE_URL || 'https://pub-b9e0279f5eb0496b99c7fa37329e6b53.r2.dev').replace(/\/+$/, '')
+  return (process.env.NEXT_PUBLIC_SNAPSHOT_BASE_URL || 'https://copycat-dd8.pages.dev/copycat-snapshots').replace(/\/+$/, '')
 }
 
 function ApiGlyph({ type }: { type: 'wallets' | 'scan' | 'live' | 'json' | 'source' | 'rank' | 'trophy' | 'code' }) {

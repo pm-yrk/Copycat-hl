@@ -2,7 +2,6 @@ export type PositionSample = { ts_ms: number; position: number; price?: number }
 export type PositionFrame = { ts_ms: number; assets: Record<string, [number, number | null]> }
 export const POSITION_HISTORY_MAX_CONTINUOUS_GAP_MS = 20 * 60 * 1000
 const HISTORY_BASES = [
-  `${(process.env.NEXT_PUBLIC_SNAPSHOT_BASE_URL || 'https://pub-b9e0279f5eb0496b99c7fa37329e6b53.r2.dev').replace(/\/+$/, '')}/position-history`,
   'https://raw.githubusercontent.com/pm-yrk/Copycat-hl/position-history',
 ]
 const dayCache = new Map<string, PositionFrame[]>()

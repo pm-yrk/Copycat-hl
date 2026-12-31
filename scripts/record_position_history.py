@@ -66,14 +66,14 @@ def collect_once():
         return request_json(api + path, token, method, payload)
     # Read the same public mirror as the dashboard. Allow a publishing cycle
     # to finish, without relaxing freshness or completeness requirements.
-    for delay in (0, 45, 90):
+    for delay in (0, 45, 75, 90, 105):
         if delay:
             time.sleep(delay)
         try:
             frame = snapshot_frame(request_json(FEED), int(time.time() * 1000))
             break
         except (ValueError, urllib.error.URLError, TimeoutError) as exc:
-            if delay == 90:
+            if delay == 105:
                 raise
             print(f'Waiting for a valid dashboard snapshot ({type(exc).__name__})')
     try:
@@ -91,6 +91,9 @@ def collect_once():
         blob = gh('/git/blobs/' + files[path]['sha'])
         return json.loads(base64.b64decode(blob['content']))
     day = dt.datetime.fromtimestamp(frame['ts_ms'] / 1000, dt.timezone.utc).date().isoformat()
+    if frame['ts_ms'] <= read_file('index.json', {}).get('latest_ts_ms', 0):
+        print('No newer source snapshot; archive unchanged')
+        return
     path = 'days/' + day + '.json'
     existing = read_file(path, {'schema_version': 1, 'frames': []})
     frames = merge_frames(existing['frames'], frame)
@@ -99,7 +102,7 @@ def collect_once():
         return
     cutoff = dt.datetime.fromtimestamp((frame['ts_ms'] - 31 * DAY_MS) / 1000, dt.timezone.utc).date().isoformat()
     days = sorted({p[5:-5] for p in files if p.startswith('days/') and p.endswith('.json') and p[5:-5] >= cutoff} | {day})
-    manifest = {'schema_version': 1, 'latest_ts_ms': frame['ts_ms'], 'days': days, 'cohort': 'Copycat-ranked top 50 at each observation', 'cadence_minutes': 5}
+    manifest = {'schema_version': 1, 'latest_ts_ms': frame['ts_ms'], 'days': days, 'cohort': 'Copycat-ranked top 50 at each observation', 'cadence_minutes': 15}
     contents = {
         path: '{"schema_version":1,"frames":[\n' + ',\n'.join(json.dumps(f, separators=(',', ':'), allow_nan=False) for f in frames) + '\n]}\n',
         'index.json': json.dumps(manifest, separators=(',', ':')) + '\n',
@@ -122,3 +125,4 @@ def collect_once():
 
 if __name__ == '__main__':
     collect_once()
+

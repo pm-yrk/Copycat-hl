@@ -42,10 +42,10 @@ function copycatSnapshotUrlsForPath(path: string) {
 function copycatFreshSnapshotUrlsForPath(path: string) {
   const file = copycatSnapshotFileForPath(path)
   if (!file) return [] as string[]
-  const configured = (process.env.NEXT_PUBLIC_SNAPSHOT_BASE_URL || 'https://pub-b9e0279f5eb0496b99c7fa37329e6b53.r2.dev').replace(/\/+$/, '')
+  const configured = (process.env.NEXT_PUBLIC_SNAPSHOT_BASE_URL || 'https://copycat-dd8.pages.dev/copycat-snapshots').replace(/\/+$/, '')
   const urls: string[] = []
   if (copycatIsCloudflarePagesRuntime()) urls.push(`/copycat-snapshots/${file}`)
-  if (configured) urls.push(`${configured}/${file}`)
+  else if (configured) urls.push(`${configured}/${file}`)
   return Array.from(new Set(urls))
 }
 
